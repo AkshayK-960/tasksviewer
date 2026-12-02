@@ -6,20 +6,34 @@ echo "2. display on screen"
 echo "3. clear screen"
 echo "4. repeat these steps"
 
-
 prev_cpu_value=""
+prev_mem_value=""
+prev_gpu_value=""
+
 cpu_cores=$(nproc)
 cpu_model=$(lscpu | grep "Model name:" | sed 's/Model name:[[:space:]]*//')
 
+if command -v nvidia-smi &> /dev/null; then
+    gpu_type="nvidia"
+    gpu_model=$(nvidia-smi --query-gpu=name --format=csv,noheader | head -n 1)
+elif [[ -f /sys/class/drm/card0/device/gpu_busy_percent ]]; then
+    gpu_type="amd"
+    gpu_model=$(lspci | grep -iE "vga|3d|display" | head -n 1 | sed 's/.*: //')
+else
+    gpu_type="none"
+    gpu_model="Not detected"
+fi
 
 while true; do
-    clear
+    tput clear
 
     echo "-------------------"
     echo "Bash system monitor"
     echo "-------------------"
     echo ""
-    # this part is the CPU information (cpu stats etc.)
+
+
+    # CPU information
     echo "CPU STATS"
     top_output=$(top -bn1)
     cpu_line=$(echo "$top_output" | grep "%Cpu(s)")
@@ -33,7 +47,7 @@ while true; do
     #                        ^ whole number part      ^ point    ^ decimal part
 
     if [[ -z "$prev_cpu_value" ]]; then 
-        arrow="-"
+        arrow="..."
     elif [[ "$raw_cpu_used_value" -gt "$prev_cpu_value" ]]; then
         arrow="^"
     elif [[ "$raw_cpu_used_value" -lt "$prev_cpu_value" ]]; then
@@ -47,7 +61,10 @@ while true; do
     echo "CPU cores: ${cpu_cores}"
     prev_cpu_value=$raw_cpu_used_value
     
-    echo "RAM Stats:"  
+
+    # RAM information
+    echo "RAM Stats:"
+
     mem_total=$(grep "MemTotal:" /proc/meminfo | grep -oE "[0-9]+")
     mem_avail=$(grep "MemAvailable:" /proc/meminfo | grep -oE "[0-9]+")
 
@@ -57,8 +74,52 @@ while true; do
     raw_mem_percent=$(((mem_total - mem_avail) * 1000 / mem_total))
     mem_percent="$((raw_mem_percent / 10)).$((raw_mem_percent % 10))"
     
-    echo "RAM Used: ${mem_used_mb} MB / ${mem_total_mb} MB (${mem_percent}%)"
-    ### End of cycle ###
-    sleep 1
+    if [[ -z "$prev_mem_value" ]]; then
+        mem_arrow="..."
+    elif [[ "$raw_mem_percent" -gt "$prev_mem_value" ]]; then
+        mem_arrow="^"
+    elif [[ "$raw_mem_percent" -lt "$prev_mem_value" ]]; then
+        mem_arrow="v"
+    else
+        mem_arrow="="
+    fi
+        echo "RAM Used: ${mem_used_mb} MB / ${mem_total_mb} MB (${mem_percent}%)  (${mem_arrow})"
+    prev_mem_value=$raw_mem_percent
+    # GPU information
+    
+    echo "GPU stats"
+    echo "GPU model: ${gpu_model}"
+    # used AI here to help with detection of GPU stats, etc (for Nvidia gpu part)
+    # If NVIDIA GPU:
+    if [[ "$gpu_type" == "nvidia" ]]; then
+        gpu_data=$(nvidia-smi --query-gpu=utilization.gpu,memory.used,memory.total --format=csv,noheader,nounits | head -n 1)
+        
+        IFS=',' read -r gpu_util gpu_mem_used gpu_mem_total <<< "$gpu_data"
+
+        gpu_util=$(echo "$gpu_util" | xargs)
+        gpu_mem_used=$(echo "$gpu_mem_used" | xargs)
+        gpu_mem_total=$(echo "$gpu_mem_total" | xargs)
+        
+
+    elif [[ "$gpu_type" == "amd" ]]; then
+
+    else
+        echo "Dedicated GPU stats could not be found... (Are GPU drivers installed?)"
+    fi
+
+    if[[ -z "$prev_gpu_value" ]]; then
+        gpu_arrow="..."
+    elif [[ "$prev_gpu_value" -lt "$gpu_util" ]]; then
+        gpu_arrow="^"
+    elif [[ "$prev_gpu_value" -gt "$gpu_util" ]]; then 
+        gpu_arrow="V"
+    else
+        gpu_arrow="="
+    fi
+
+    echo "GPU utilization: ${gpu_util}% (${gpu_arrow})"
+    echo "VRAM used: ${gpu_mem_used} MB / ${gpu_mem_total} MB"
+    prev_gpu_value=$gpu_util
+    sleep 0.5
 
 done
