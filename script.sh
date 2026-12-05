@@ -102,24 +102,33 @@ while true; do
         
 
     elif [[ "$gpu_type" == "amd" ]]; then
+        gpu_util=$(cat /sys/class/drm/card0/device/gpu_busy_percent)
 
+        vram_used_bytes=$(cat /sys/class/drm/card0/device/mem_info_vram_used)
+        vram_total_bytes=$(cat /sys/class/drm/card0/device/mem_info_vram_total)
+
+        gpu_mem_used=$((vram_used_bytes / 1048576))
+        gpu_mem_total=$((vram_total_bytes / 1048576))
     else
         echo "Dedicated GPU stats could not be found... (Are GPU drivers installed?)"
     fi
 
-    if[[ -z "$prev_gpu_value" ]]; then
-        gpu_arrow="..."
-    elif [[ "$prev_gpu_value" -lt "$gpu_util" ]]; then
-        gpu_arrow="^"
-    elif [[ "$prev_gpu_value" -gt "$gpu_util" ]]; then 
-        gpu_arrow="V"
-    else
-        gpu_arrow="="
+    if [[ "$gpu_type" != "none" ]]; then
+        if [[ -z "$prev_gpu_value" ]]; then
+            gpu_arrow="..."
+        elif [[ "$prev_gpu_value" -lt "$gpu_util" ]]; then
+            gpu_arrow="^"
+        elif [[ "$prev_gpu_value" -gt "$gpu_util" ]]; then 
+            gpu_arrow="V"
+        else
+            gpu_arrow="="
+        fi
+
+        echo "GPU utilization: ${gpu_util}% (${gpu_arrow})"
+        echo "VRAM used: ${gpu_mem_used} MB / ${gpu_mem_total} MB"
+        prev_gpu_value=$gpu_util
     fi
 
-    echo "GPU utilization: ${gpu_util}% (${gpu_arrow})"
-    echo "VRAM used: ${gpu_mem_used} MB / ${gpu_mem_total} MB"
-    prev_gpu_value=$gpu_util
     sleep 0.5
 
 done
