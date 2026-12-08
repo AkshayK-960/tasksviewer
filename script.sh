@@ -1,5 +1,7 @@
 #!/bin/bash
 
+trap "tput cnorm; echo ''; exit" INT TERM
+
 echo "System monitor outline:"
 echo "1. get the system usage values, stats etc."
 echo "2. display on screen"
@@ -24,17 +26,41 @@ else
     gpu_model="Not detected"
 fi
 
+clear
+tput civis
+
+print_line() {
+    printf "%s\033[K\n" "$1"
+}
+
+draw_bar() {
+    local pct=${1%.*}
+    local width=15
+
+    [[ ! "$pct" =~ ^[0-9]+$ ]] && pct=0
+
+    (( pct < 0 )) && pct=0
+    (( pct > 100 )) && pct=100
+
+    local filled=$(( pct * width / 100 ))
+    local empty=$(( width - filled )) # check if it is only 0 and doesnt change
+    local bar=""
+
+    for(( i=0; i<filled; i++ )); do bar+="#"; done
+    for(( i=0; i<empty; i++ )); do bar+="-"; done
+
+    printf "[%s]" "$bar $bar"
+}
+
 while true; do
-    tput clear
+    tput cup 0 0
 
-    echo "-------------------"
-    echo "Bash system monitor"
-    echo "-------------------"
-    echo ""
-
+    print_line "▀█▀ █▀█ █▀▀ █ █ █▀▀ █ █ ▀█▀ █▀▀ █ █ █▀▀ █▀█"
+    print_line " █  █▀█ ▀▀█ █▀▄ ▀▀█ █▄█  █  █▀  ███ █▀  █▀▄"
+    print_line " ▀  ▀ ▀ ▀▀▀ ▀ ▀ ▀▀▀  ▀  ▀▀▀ ▀▀▀ ▀ ▀ ▀▀▀ ▀ ▀"
 
     # CPU information
-    echo "CPU STATS"
+    print_line "CPU STATS"
     top_output=$(top -bn1)
     cpu_line=$(echo "$top_output" | grep "%Cpu(s)")
     idle=$(echo "$cpu_line" | grep -oE "[0-9.]+ id" | grep -oE "[0-9.]+")
@@ -42,7 +68,7 @@ while true; do
     # converting number to whole number by taking out ".".
     idle_cpu_value=${idle/./}
     # subtracting from 1000 to get value to be used as percentage
-    raw_cpu_used_value=$((1000 - idle_cpu_value))
+    raw_cpu_used_value=$((1000 - 10#$idle_cpu_value))
     cpu_used_value="$((raw_cpu_used_value / 10)).$((raw_cpu_used_value % 10))"
     #                        ^ whole number part      ^ point    ^ decimal part
 
@@ -56,14 +82,14 @@ while true; do
         arrow="="
     fi
 
-    echo "Used CPU percent: ${cpu_used_value} %  (${arrow})"
-    echo "CPU Model: ${cpu_model}"
-    echo "CPU cores: ${cpu_cores}"
+    print_line "Used CPU percent: ${cpu_used_value} % $(draw_bar "$cpu_used_value") (${arrow})"
+    print_line "CPU Model: ${cpu_model}"
+    print_line "CPU cores: ${cpu_cores}"
     prev_cpu_value=$raw_cpu_used_value
     
 
     # RAM information
-    echo "RAM Stats:"
+    print_line "RAM Stats:"
 
     mem_total=$(grep "MemTotal:" /proc/meminfo | grep -oE "[0-9]+")
     mem_avail=$(grep "MemAvailable:" /proc/meminfo | grep -oE "[0-9]+")
@@ -83,12 +109,12 @@ while true; do
     else
         mem_arrow="="
     fi
-        echo "RAM Used: ${mem_used_mb} MB / ${mem_total_mb} MB (${mem_percent}%)  (${mem_arrow})"
+        print_line "RAM Used: $(draw_bar "$mem_percent") ${mem_used_mb} MB / ${mem_total_mb} MB (${mem_percent}%) (${mem_arrow})"
     prev_mem_value=$raw_mem_percent
     # GPU information
     
-    echo "GPU stats"
-    echo "GPU model: ${gpu_model}"
+    print_line "GPU stats"
+    print_line "GPU model: ${gpu_model}"
     # used AI here to help with detection of GPU stats, etc (for Nvidia gpu part)
     # If NVIDIA GPU:
     if [[ "$gpu_type" == "nvidia" ]]; then
@@ -110,7 +136,7 @@ while true; do
         gpu_mem_used=$((vram_used_bytes / 1048576))
         gpu_mem_total=$((vram_total_bytes / 1048576))
     else
-        echo "Dedicated GPU stats could not be found... (Are GPU drivers installed?)"
+        print_line "Dedicated GPU stats could not be found... (Are GPU drivers installed?)"
     fi
 
     if [[ "$gpu_type" != "none" ]]; then
@@ -119,16 +145,17 @@ while true; do
         elif [[ "$prev_gpu_value" -lt "$gpu_util" ]]; then
             gpu_arrow="^"
         elif [[ "$prev_gpu_value" -gt "$gpu_util" ]]; then 
-            gpu_arrow="V"
+            gpu_arrow="v"
         else
             gpu_arrow="="
         fi
 
-        echo "GPU utilization: ${gpu_util}% (${gpu_arrow})"
-        echo "VRAM used: ${gpu_mem_used} MB / ${gpu_mem_total} MB"
+        print_line "GPU utilization: ${draw_bar "$gpu_util"} ${gpu_util}% (${gpu_arrow})"
+        print_line "VRAM used: ${draw_bar "$gpu_mem_used"} ${gpu_mem_used} MB / ${gpu_mem_total} MB"
         prev_gpu_value=$gpu_util
     fi
 
+    tput ed
     sleep 0.5
 
 done
