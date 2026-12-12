@@ -1,7 +1,7 @@
 # TasksViewer
 A simple system statistics and processes viewer coded in Bash. 
 
-![Screenshot](iamge1.png)
+![Screenshot](Screenshot.png)
 
 ## Features
 
