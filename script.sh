@@ -4,7 +4,6 @@
 RESET=$'\033[0m'
 BOLD=$'\033[1m'
 DIM=$'\033[2m'
-
 RED=$'\033[31m'
 GREEN=$'\033[32m'
 YELLOW=$'\033[33m'
@@ -40,16 +39,17 @@ else
     gpu_model="Not detected"
 fi
 
-
-note="Note: fullscreen for best output result. This message will go away in 10 seconds"
+note="Note: Fullscreen the terminal for the best results. This message will disappear in ~10 seconds"
 row=$(( $(tput lines) / 2 ))
-col=$(( ($(tput cols) - note) / 2 ))
+col=$(( ($(tput cols) - ${#note}) / 2 ))
+
 tput cup "$row" "$col"
-printf "${B_CYAN}%s${RESET}\n" "$msg"
-sleep 10
+printf "${B_CYAN}%s${RESET}\n" "$note"
+
+sleep 2
+clear
 clear
 
-clear
 tput civis
 
 print_line() {
@@ -98,18 +98,15 @@ while true; do
     print_line "${B_CYAN} █  █▀█ ▀▀█ █▀▄ ▀▀█ █▄█  █  █▀  ███ █▀  █▀▄${RESET}"
     print_line "${CYAN} ▀  ▀ ▀ ▀▀▀ ▀ ▀ ▀▀▀  ▀  ▀▀▀ ▀▀▀ ▀ ▀ ▀▀▀ ▀ ▀${RESET}"
 
-
     # CPU Information
     print_line "${B_BLUE}━━━ CPU STATS ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${RESET}"
     top_output=$(top -bn1)
     cpu_line=$(echo "$top_output" | grep "%Cpu(s)")
-    idle=$(echo "$cpu_line" | grep -oE "[0-9.]+ id" | grep -oE "[0-9.]+")
+    idle=$(echo "$cpu_line" | grep -oE "[0-9.]+ id" | awk '{print $1}')
+    cpu_used_value=$(awk "BEGIN {printf \"%.1f\", 100 - $idle}")
+    raw_cpu_used_value=$(awk "BEGIN {printf \"%d\", (100 - $idle) * 10}")
 
-    idle_cpu_value=${idle/./}
-    raw_cpu_used_value=$((1000 - 10#$idle_cpu_value))
-    cpu_used_value="$((raw_cpu_used_value / 10)).$((raw_cpu_used_value % 10))"
-
-    if [[ -z "$prev_cpu_value" ]]; then 
+    if [[ -z "$prev_cpu_value" ]]; then
         arrow="..."
     elif [[ "$raw_cpu_used_value" -gt "$prev_cpu_value" ]]; then
         arrow="^"
@@ -119,24 +116,21 @@ while true; do
         arrow="="
     fi
 
-    print_line "${WHITE}Usage:${RESET}     $(draw_bar "$cpu_used_value") ${B_WHITE}${cpu_used_value}%${RESET} ($(format_arrow "$arrow"))"
-    print_line "${WHITE}Model:${RESET}     ${CYAN}${cpu_model}${RESET}"
-    print_line "${WHITE}Cores:${RESET}     ${B_WHITE}${cpu_cores}${RESET}"
+    print_line "${WHITE}Usage:${RESET} $(draw_bar "$cpu_used_value") ${B_WHITE}${cpu_used_value}%${RESET} ($(format_arrow "$arrow"))"
+    print_line "${WHITE}Model:${RESET} ${CYAN}${cpu_model}${RESET}"
+    print_line "${WHITE}Cores:${RESET} ${B_WHITE}${cpu_cores}${RESET}"
     prev_cpu_value=$raw_cpu_used_value
     print_line ""
 
     # RAM information
     print_line "${B_BLUE}━━━ RAM STATS ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${RESET}"
-
     mem_total=$(grep "MemTotal:" /proc/meminfo | grep -oE "[0-9]+")
     mem_avail=$(grep "MemAvailable:" /proc/meminfo | grep -oE "[0-9]+")
-
     mem_used_mb=$(((mem_total - mem_avail) / 1024)) #answer in mb
     mem_total_mb=$((mem_total / 1024))
-
     raw_mem_percent=$(((mem_total - mem_avail) * 1000 / mem_total))
     mem_percent="$((raw_mem_percent / 10)).$((raw_mem_percent % 10))"
-    
+
     if [[ -z "$prev_mem_value" ]]; then
         mem_arrow="..."
     elif [[ "$raw_mem_percent" -gt "$prev_mem_value" ]]; then
@@ -146,34 +140,27 @@ while true; do
     else
         mem_arrow="="
     fi
-        print_line "${WHITE}RAM Used:${RESET}  $(draw_bar "$mem_percent") ${B_WHITE}${mem_used_mb} MB${RESET} ${DIM}/${RESET} ${WHITE}${mem_total_mb} MB${RESET} (${B_WHITE}${mem_percent}%${RESET}) ($(format_arrow "$mem_arrow"))"
+
+    print_line "${WHITE}RAM Used:${RESET} $(draw_bar "$mem_percent") ${B_WHITE}${mem_used_mb} MB${RESET} ${DIM}/${RESET} ${WHITE}${mem_total_mb} MB${RESET} (${B_WHITE}${mem_percent}%${RESET}) ($(format_arrow "$mem_arrow"))"
     prev_mem_value=$raw_mem_percent
     print_line ""
+
     # GPU information
-    
     print_line "${B_BLUE}━━━ GPU STATS ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${RESET}"
     print_line "${WHITE}GPU model: ${RESET}${gpu_model}"
+
     # used AI here to help with detection of GPU stats, etc (for Nvidia gpu part)
     # If NVIDIA GPU:
     if [[ "$gpu_type" == "nvidia" ]]; then
         gpu_data=$(nvidia-smi --query-gpu=utilization.gpu,memory.used,memory.total --format=csv,noheader,nounits | head -n 1)
-        
         IFS=',' read -r gpu_util gpu_mem_used gpu_mem_total <<< "$gpu_data"
-
         gpu_util=$(echo "$gpu_util" | xargs)
         gpu_mem_used=$(echo "$gpu_mem_used" | xargs)
         gpu_mem_total=$(echo "$gpu_mem_total" | xargs)
-        
-
     elif [[ "$gpu_type" == "amd" ]]; then
         gpu_util=$(cat /sys/class/drm/card0/device/gpu_busy_percent)
-
         vram_used_bytes=$(cat /sys/class/drm/card0/device/mem_info_vram_used)
         vram_total_bytes=$(cat /sys/class/drm/card0/device/mem_info_vram_total)
-        vram_pct=$(( gpu_mem * 100 / gpu_mem_total ))
-
-
-
         gpu_mem_used=$((vram_used_bytes / 1048576))
         gpu_mem_total=$((vram_total_bytes / 1048576))
     else
@@ -181,31 +168,26 @@ while true; do
     fi
 
     if [[ "$gpu_type" != "none" ]]; then
+        vram_pct=$(( gpu_mem_used * 100 / gpu_mem_total ))
         if [[ -z "$prev_gpu_value" ]]; then
             gpu_arrow="..."
         elif [[ "$prev_gpu_value" -lt "$gpu_util" ]]; then
             gpu_arrow="^"
-        elif [[ "$prev_gpu_value" -gt "$gpu_util" ]]; then 
+        elif [[ "$prev_gpu_value" -gt "$gpu_util" ]]; then
             gpu_arrow="v"
         else
             gpu_arrow="="
         fi
 
-        print_line "${WHITE}GPU utilization:${RESET} ${B_WHITE} ${draw_bar "$gpu_util"} ${gpu_util}% ${RESET} (${gpu_arrow})"
-        print_line "${WHITE}VRAM used:${RESET} ${draw_bar "$vram_pct"}${B_WHITE} ${gpu_mem_used} MB / ${gpu_mem_total} MB ${RESET}"
-        prev_gpu_value=$gpu_util
-
-        # Check vram stats, because it might be getting percents from the amount of memory
+        print_line "${WHITE}GPU utilization:${RESET} $(draw_bar "$gpu_util") ${B_WHITE}${gpu_util}%${RESET} ($(format_arrow "$gpu_arrow"))"
+        print_line "${WHITE}VRAM used:${RESET} $(draw_bar "$vram_pct")${B_WHITE} ${gpu_mem_used} MB / ${gpu_mem_total} MB ${RESET}"
+        prev_gpu_value=$gpu_util # Check vram stats, because it might be getting percents from the amount of memory
     fi
 
-
     # Uptime Information
-
-        print_line "${B_BLUE}━━━ SYSTEM ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${RESET}"    
-
+    print_line "${B_BLUE}━━━ SYSTEM ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${RESET}"
     read -r uptime_secs _ < /proc/uptime
     read -r load1 load5 load15 _ < /proc/loadavg
-
     uptime_int=${uptime_secs%.*}
     up_days=$(( uptime_int / 86400 ))
     up_hours=$(( (uptime_int % 86400) / 3600 ))
@@ -220,21 +202,18 @@ while true; do
         uptime_str="${up_mins}m ${up_secs}s"
     fi
 
-    print_line ${WHITE}"Uptime:${RESET}${B_GREEN} ${uptime_str}${RESET}${RESET}${WHITE} | Load: ${RESET}${B_YELLOW}${load1}${RESET}${YELLOW} ${load5}${RESET}${DIM} ${load15}${RESET}"
+    print_line "${WHITE}Uptime:${RESET}${B_GREEN} ${uptime_str}${RESET}${WHITE} | Load: ${RESET}${B_YELLOW}${load1}${RESET}${YELLOW} ${load5}${RESET}${DIM} ${load15}${RESET}"
     print_line ""
 
     print_line "${B_BLUE}━━━ TOP PROCESSES ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${RESET}"
-
-    printf -v header "${B_WHITE}%-7s %-7s %-7s %s${RESET}"
-        "PID" "CPU(%)" "RAM(%)" "Command"
+    printf -v header "${B_WHITE}%-7s %-7s %-7s %s${RESET}" "PID" "CPU(%)" "RAM(%)" "Command"
+    print_line "$header"
 
     while read -r pid cpu mem comm; do
-        printf -v row "${DIM}%-7s${RESET} ${B_YELLOW}%-7s${RESET} ${CYAN}%-7s${RESET} ${CYAN}%-7s${RESET} ${B_WHITE}%s${RESET}" "$pid" "$cpu" "$mem" "$comm"
+        printf -v row "${DIM}%-7s${RESET} ${B_YELLOW}%-7s${RESET} ${CYAN}%-7s${RESET} ${B_WHITE}%s${RESET}" "$pid" "$cpu" "$mem" "$comm"
         print_line "$row"
     done < <(ps -eo pid=,pcpu=,pmem=,comm= --sort=-pcpu | head -n 5)
 
     tput ed
     sleep 1
-
-
 done
